@@ -1,0 +1,890 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>SafeSafar Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: scenario rail on top, then three equal working views (passenger phone, operator console, driver phone) sharing one simulated journey. Single light look taken from the team's pastel UI reference. */
+:root{
+  --ground:#d9e3e3; --surface:#eef4f3; --card:#ffffff; --line:#d5e0e0;
+  --ink:#10313b; --muted:#5b6f77; --faint:#8a9ba1;
+  --teal:#0e4b5b; --teal-soft:#2f6e7c;
+  --pink:#f2cfe5; --pink-ink:#9a3f73;
+  --lav:#d9d6f6; --lav-ink:#5548ad;
+  --sky:#d1e8f1; --sky-ink:#235d74;
+  --lime:#eef6ad; --lime-ink:#5b6512;
+  --ok:#2f8f63; --ok-bg:#d9f1e5;
+  --warn:#b8760f; --warn-bg:#fbebcc;
+  --crit:#c8384f; --crit-bg:#fbdde2;
+  --display:"Urbanist",ui-rounded,"Segoe UI",system-ui,sans-serif;
+  --mono:"DM Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r-lg:28px; --r-md:18px; --r-sm:12px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{background:var(--ground)}
+body{color:var(--ink);font-family:var(--display);font-size:15px;line-height:1.4;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lav-ink);outline-offset:2px}
+h1,h2,h3,h4{margin:0;text-wrap:balance}
+.wrap{max-width:1440px;margin:0 auto;display:grid;gap:16px}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:44px;height:44px;border-radius:14px;background:var(--teal);display:grid;place-items:center;color:#fff}
+.brand h1{font-size:26px;font-weight:800;letter-spacing:-.01em}
+.brand p{margin:0;color:var(--muted);font-size:13px}
+.disclaimer{font-size:12.5px;color:var(--muted);background:var(--card);border-radius:999px;padding:8px 14px;display:flex;gap:8px;align-items:center}
+.disclaimer b{color:var(--ink)}
+
+/* scenario rail */
+.rail{background:var(--card);border-radius:var(--r-md);padding:12px 14px;display:grid;gap:10px}
+.rail-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rail-head h2{font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 13px;border-radius:999px;background:var(--surface);font-size:13.5px;font-weight:600;display:inline-flex;gap:6px;align-items:center;transition:transform .12s}
+.chip:hover{transform:translateY(-1px)}
+.chip.detect{background:var(--sky);color:var(--sky-ink)}
+.chip.help{background:var(--pink);color:var(--pink-ink)}
+.chip.fail{background:var(--warn-bg);color:var(--warn)}
+.chip.child{background:var(--lime);color:var(--lime-ink)}
+.chip.reset{background:var(--teal);color:#fff}
+.chip[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+/* view tabs (narrow) */
+.tabs{display:none;gap:6px;background:var(--card);padding:6px;border-radius:999px}
+.tabs button{flex:1;padding:9px 6px;border-radius:999px;font-weight:700;font-size:14px;color:var(--muted);position:relative}
+.tabs button[aria-selected="true"]{background:var(--pink);color:var(--ink)}
+.tabs .badge{position:absolute;top:4px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--crit)}
+
+.views{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.view-label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 6px 8px}
+.view-label h2{font-size:15px;font-weight:800}
+.view-label span{font-size:12px;color:var(--muted)}
+
+/* phone shell */
+.phone{background:var(--surface);border-radius:40px;padding:20px 16px 18px;min-height:720px;box-shadow:0 1px 0 #fff inset,0 18px 40px -24px rgba(16,49,59,.35);position:relative;overflow:hidden;display:flex;flex-direction:column;gap:14px;max-width:420px;margin:0 auto;width:100%}
+.statusbar{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted);padding:0 8px;font-family:var(--mono)}
+.statusbar .net-off{color:var(--crit)}
+.p-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.p-head h3{font-size:24px;font-weight:800;line-height:1.1}
+.round{width:46px;height:46px;border-radius:50%;background:var(--card);display:grid;place-items:center;flex:none;position:relative}
+.round .pip{position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:#e43c9b}
+.sub{color:var(--muted);font-size:14px}
+.card{background:var(--card);border-radius:var(--r-lg);padding:16px}
+.card.tight{padding:12px 14px;border-radius:var(--r-md)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border-radius:24px;padding:14px;min-height:118px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;gap:10px}
+.tile .t-title{font-weight:700;font-size:15.5px}
+.tile .t-sub{font-size:12px;opacity:.8}
+.tile.pink{background:var(--pink)}
+.tile.teal{background:var(--teal);color:#fff}
+.tile.lav{background:var(--lav)}
+.tile.sky{background:var(--sky)}
+.tile .arrow{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.65);display:grid;place-items:center;align-self:flex-end}
+.tile.teal .arrow{background:rgba(255,255,255,.18)}
+.modes{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.mode{padding:9px 14px;border-radius:999px;background:var(--card);font-weight:600;font-size:14px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.mode[aria-pressed="true"]{background:var(--lime);color:var(--lime-ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 18px;border-radius:999px;font-weight:700;font-size:15px}
+.btn.primary{background:var(--teal);color:#fff}
+.btn.soft{background:var(--surface)}
+.btn.pink{background:var(--pink);color:var(--pink-ink)}
+.btn.crit{background:var(--crit);color:#fff}
+.btn.ok{background:var(--ok);color:#fff}
+.btn.block{width:100%}
+.btn.sm{padding:8px 13px;font-size:13px}
+.row{display:flex;gap:10px;align-items:center}
+.row.between{justify-content:space-between}
+.stack{display:grid;gap:10px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.crit{background:var(--crit-bg);color:var(--crit)}
+.pill.lav{background:var(--lav);color:var(--lav-ink)}
+.pill.sky{background:var(--sky);color:var(--sky-ink)}
+.pill.mute{background:var(--surface);color:var(--muted)}
+.label{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.mono{font-family:var(--mono)}
+.tip{background:var(--card);border-radius:var(--r-lg);padding:16px;display:grid;gap:6px}
+.tip .q{font-size:19px;font-weight:700;line-height:1.25}
+
+/* journey timeline bars (echoes the reference's bar card) */
+.bars{display:flex;align-items:flex-end;gap:6px;height:70px;margin-top:6px}
+.bar{flex:1;border-radius:7px;background:var(--sky);position:relative}
+.bar.done{background:var(--lav-ink);opacity:.75}
+.bar.now{background:var(--pink-ink)}
+.bar.alert{background:var(--crit)}
+.stops{display:flex;justify-content:space-between;gap:4px;font-size:11px;color:var(--muted);margin-top:6px}
+.stops span{flex:1;text-align:center;line-height:1.15;min-width:0;overflow-wrap:anywhere}
+.stops span.now{color:var(--ink);font-weight:700}
+
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:var(--surface);border-radius:var(--r-sm);padding:9px 10px;font-size:12.5px;display:grid;gap:2px}
+.fact b{font-size:13.5px}
+.fact.bad b{color:var(--crit)}
+.fact.good b{color:var(--ok)}
+
+/* overlays inside phone */
+.overlay{position:absolute;inset:0;background:rgba(16,49,59,.42);display:flex;align-items:flex-end;padding:12px;z-index:5}
+.sheet{background:var(--card);border-radius:30px;padding:20px;width:100%;display:grid;gap:12px;animation:up .25s ease}
+@keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+.ring{--p:1;width:74px;height:74px;border-radius:50%;background:conic-gradient(var(--pink-ink) calc(var(--p)*360deg),var(--surface) 0);display:grid;place-items:center;flex:none}
+.ring span{width:58px;height:58px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-family:var(--mono);font-weight:500;font-size:18px}
+.pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pinpad button{padding:12px;border-radius:14px;background:var(--surface);font-weight:700;font-size:18px;font-family:var(--mono)}
+.pindots{display:flex;gap:10px;justify-content:center}
+.pindots i{width:14px;height:14px;border-radius:50%;background:var(--line)}
+.pindots i.on{background:var(--teal)}
+
+.callscreen{position:absolute;inset:0;z-index:6;background:linear-gradient(180deg,#0e4b5b,#123a45);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:60px 22px 34px;text-align:center}
+.callscreen .avatar{width:96px;height:96px;border-radius:50%;background:var(--pink);color:var(--pink-ink);display:grid;place-items:center;font-size:34px;font-weight:800;margin:0 auto 14px}
+.callscreen h3{font-size:28px;font-weight:800}
+.callscreen p{opacity:.8;margin:4px 0 0}
+.callscreen .say{background:rgba(255,255,255,.1);border-radius:18px;padding:12px;text-align:left;font-size:13.5px;width:100%;display:grid;gap:8px}
+.callscreen .say button{background:rgba(255,255,255,.14);border-radius:12px;padding:10px 12px;text-align:left;font-size:13.5px}
+.callscreen .say button:hover{background:rgba(255,255,255,.24)}
+.call-actions{display:flex;gap:40px;justify-content:center}
+.call-actions button{width:64px;height:64px;border-radius:50%;display:grid;place-items:center}
+.call-actions .accept{background:var(--ok)}
+.call-actions .decline{background:var(--crit)}
+.transcript{font-size:13.5px;line-height:1.45;text-align:left;width:100%;display:grid;gap:8px}
+.transcript div{background:rgba(255,255,255,.1);padding:9px 12px;border-radius:14px}
+.transcript div.me{background:rgba(242,207,229,.25)}
+
+/* decoy screen */
+.decoy{position:absolute;inset:0;z-index:6;background:#fffdf3;padding:56px 22px 24px;display:flex;flex-direction:column;gap:14px;color:#3a3a2a}
+.decoy h3{font-size:22px;font-weight:800}
+.decoy li{padding:9px 0;border-bottom:1px solid #eee6c8;list-style:none}
+.decoy ul{margin:0;padding:0}
+.holdring{width:56px;height:56px;border-radius:50%;border:3px dashed #d9cf9c;display:grid;place-items:center;align-self:center;margin-top:auto;touch-action:none;user-select:none;-webkit-user-select:none;color:#b7ac78;font-size:11px}
+.holdring.holding{border-style:solid;border-color:#c8384f;animation:fill 1.5s linear forwards}
+@keyframes fill{from{box-shadow:inset 0 0 0 0 rgba(200,56,79,.2)}to{box-shadow:inset 0 0 0 28px rgba(200,56,79,.35)}}
+
+/* SMS */
+.sms{display:grid;gap:8px;align-content:start;flex:1;overflow-y:auto;min-height:0}
+.bubble{max-width:86%;padding:10px 13px;border-radius:18px;font-size:13.5px;line-height:1.4}
+.bubble.in{background:var(--card);border-bottom-left-radius:6px}
+.bubble.out{background:var(--teal);color:#fff;justify-self:end;border-bottom-right-radius:6px;font-family:var(--mono);font-size:13px}
+.bubble small{display:block;opacity:.6;font-size:11px;margin-top:4px;font-family:var(--mono)}
+.keys{display:flex;flex-wrap:wrap;gap:6px}
+.keys button{background:var(--card);border-radius:999px;padding:7px 11px;font-family:var(--mono);font-size:12.5px}
+
+.notif{background:var(--card);border-radius:var(--r-md);padding:10px 12px;font-size:12.5px;display:grid;gap:3px;border-left:4px solid var(--pink-ink)}
+
+/* operator console */
+.console{background:var(--card);border-radius:32px;padding:18px;display:grid;gap:14px;min-height:720px;align-content:start}
+.c-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.c-head h3{font-size:20px;font-weight:800}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpi{background:var(--surface);border-radius:var(--r-md);padding:10px 12px}
+.kpi b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi span{font-size:11.5px;color:var(--muted)}
+.kpi.crit{background:var(--crit-bg)} .kpi.crit b{color:var(--crit)}
+.codebanner{border-radius:var(--r-md);background:var(--teal);color:#fff;padding:14px;display:grid;gap:8px;animation:pulse 1.6s ease-in-out 2}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(200,56,79,.35)}}
+.codebanner .script{background:rgba(255,255,255,.12);border-radius:12px;padding:10px;font-size:13.5px;line-height:1.45}
+.c-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.panel{background:var(--surface);border-radius:var(--r-md);padding:12px;display:grid;gap:10px;align-content:start;min-width:0}
+.panel h4{font-size:13px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.trips{display:grid;gap:6px}
+.trip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border-radius:var(--r-sm);padding:9px 10px;font-size:13px}
+.trip .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--sky)}
+.trip.main{outline:2px solid var(--lav-ink)}
+.trip .who{font-weight:700}
+.trip .meta{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alerts{display:grid;gap:8px}
+.alert{background:var(--card);border-radius:var(--r-sm);padding:10px 12px;display:grid;gap:7px;border-left:5px solid var(--warn)}
+.alert.critical{border-left-color:var(--crit)}
+.alert.info{border-left-color:var(--sky-ink)}
+.alert.resolved{opacity:.55;border-left-color:var(--ok)}
+.alert .a-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.alert .a-title{font-weight:800;font-size:14px}
+.alert .a-detail{font-size:12.5px;color:var(--muted)}
+.alert .a-actions{display:flex;flex-wrap:wrap;gap:6px}
+.alert .a-actions button{background:var(--surface);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700}
+.alert .a-actions button.go{background:var(--teal);color:#fff}
+.alert .a-actions button.red{background:var(--crit);color:#fff}
+.route-to{display:flex;flex-wrap:wrap;gap:6px}
+.route-to button{background:var(--lav);color:var(--lav-ink);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700}
+.empty{font-size:13px;color:var(--muted);padding:6px 2px}
+.map{background:var(--card);border-radius:var(--r-sm);padding:6px;overflow-x:auto}
+.map svg{display:block;width:100%;min-width:300px;height:auto}
+.drivers{display:grid;gap:6px}
+.drv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border-radius:var(--r-sm);padding:9px 10px;font-size:13px}
+.drv .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--pink);color:var(--pink-ink)}
+.drv .meta{font-size:11.5px;color:var(--muted)}
+.drv.busy{opacity:.5}
+.log{display:grid;gap:4px;max-height:210px;overflow-y:auto;font-size:12.5px}
+.log div{display:grid;grid-template-columns:44px 74px minmax(0,1fr);gap:6px;padding:5px 2px;border-bottom:1px dashed var(--line)}
+.log .t{font-family:var(--mono);color:var(--faint)}
+.log .w{font-weight:700;color:var(--lav-ink)}
+.note{font-size:11.5px;color:var(--muted);line-height:1.4}
+
+/* driver */
+.verify{display:grid;gap:6px}
+.verify div{display:flex;justify-content:space-between;font-size:13px;background:var(--surface);border-radius:10px;padding:8px 10px}
+.otp-in{display:flex;gap:8px}
+.otp-in input{flex:1;min-width:0;width:0;font-family:var(--mono);font-size:24px;letter-spacing:.4em;text-align:center;border:2px solid var(--line);border-radius:14px;padding:10px;background:var(--surface);color:var(--ink)}
+.big-status{border-radius:24px;padding:18px;display:grid;gap:6px}
+.big-status h4{font-size:20px;font-weight:800}
+
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:50;max-width:calc(100% - 32px);text-align:center;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
+
+.guide{background:var(--card);border-radius:var(--r-md);padding:14px 16px;display:grid;gap:8px;font-size:13.5px}
+.guide ol{margin:0;padding-left:20px;display:grid;gap:4px;color:var(--muted)}
+.guide b{color:var(--ink)}
+
+@media (max-width:1180px){
+  .tabs{display:flex}
+  .views{grid-template-columns:minmax(0,1fr)}
+  .views>section{display:none}
+  .views>section.active{display:block}
+  .phone{max-width:420px}
+}
+@media (max-width:560px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c-grid{grid-template-columns:minmax(0,1fr)}
+  .phone{border-radius:32px;padding:16px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M8.5 12.5l2.3 2.3 4.7-5"/></svg></div>
+      <div>
+        <h1>SafeSafar</h1>
+        <p>Journey-aware safety for Pune's buses, metro, trains and shared rides</p>
+      </div>
+    </div>
+    <div class="disclaimer"><b>Clickable prototype.</b> Simulated data and sample stops. No live PMPML feed or government integration exists yet.</div>
+  </header>
+
+  <section class="rail" aria-label="Demo scenarios">
+    <div class="rail-head">
+      <h2>Trigger a scenario</h2>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--sky-ink)"></i>Detect</span>
+        <span><i class="dot" style="background:var(--pink-ink)"></i>Discreet help</span>
+        <span><i class="dot" style="background:var(--warn)"></i>Failure case</span>
+        <span><i class="dot" style="background:var(--lime-ink)"></i>Child safety</span>
+      </div>
+    </div>
+    <div class="chips" id="rail"></div>
+  </section>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="passenger" aria-selected="true">Passenger</button>
+    <button role="tab" data-tab="operator" aria-selected="false">Operator</button>
+    <button role="tab" data-tab="driver" aria-selected="false">Driver</button>
+  </div>
+
+  <div class="views">
+    <section data-view="passenger" class="active">
+      <div class="view-label"><h2>Passenger</h2><span id="ptype-label">Smartphone app</span></div>
+      <div class="phone" id="passenger"></div>
+    </section>
+    <section data-view="operator">
+      <div class="view-label"><h2>SafeSafar control room</h2><span>Operator console</span></div>
+      <div class="console" id="operator"></div>
+    </section>
+    <section data-view="driver">
+      <div class="view-label"><h2>Verified driver</h2><span>Last-mile partner app</span></div>
+      <div class="phone" id="driver"></div>
+    </section>
+  </div>
+
+  <div class="guide">
+    <b>A two-minute demo path</b>
+    <ol>
+      <li>Passenger: pick <b>Bus</b> and tap <b>Start journey</b>. The trip appears live on the operator console.</li>
+      <li>Trigger <b>Route deviation</b>. The passenger gets a check-in. Answer with PIN <span class="mono">1234</span> (safe) or the duress PIN <span class="mono">9999</span> (looks normal, silently raises an alert).</li>
+      <li>Trigger <b>Code-phrase call</b> and watch the operator receive a cover-story script.</li>
+      <li>Trigger <b>Long night wait</b>, then dispatch a verified driver. Accept on the driver phone, tap <b>Arrived</b>, and enter the OTP the passenger received.</li>
+      <li>Try the failure cases: <b>No driver available</b>, <b>Wrong OTP ×3</b>, <b>Signal lost</b>, and the <b>School arrival</b> child case.</li>
+    </ol>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- icons ---------- */
+const P={
+ bus:'<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3"/><circle cx="8" cy="14.5" r=".6"/><circle cx="16" cy="14.5" r=".6"/>',
+ metro:'<rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 10h14M9 21l1.5-4M15 21l-1.5-4"/>',
+ train:'<rect x="6" y="2" width="12" height="15" rx="3"/><path d="M6 9h12M8 21l2-4M16 21l-2-4M9 13h.01M15 13h.01"/>',
+ car:'<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><path d="M5 11h14"/>',
+ phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 006 6L16 13l5 2v4a2 2 0 01-2 2A17 17 0 013 5a2 2 0 012-2z"/>',
+ shield:'<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/>',
+ alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5h.01"/>',
+ pin:'<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+ eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>',
+ arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+ back:'<path d="M15 6l-6 6 6 6"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+ child:'<circle cx="12" cy="6" r="3"/><path d="M8 21v-6l-2-3 4-2h4l4 2-2 3v6"/>',
+ share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>',
+ sms:'<path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8"/>',
+ sos:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'
+};
+const ic=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]||''}</svg>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- sample Pune data (illustrative) ---------- */
+const ROUTES={
+ bus:{icon:'bus',name:'Bus',service:'PMPML bus · sample route',label:'Swargate → Kothrud Depot',stops:['Swargate','Sarasbaug','Deccan Gymkhana','Nal Stop','SNDT / Karve Rd','Kothrud Depot'],authority:['112','PMPML depot']},
+ metro:{icon:'metro',name:'Metro',service:'Pune Metro · sample trip',label:'Civil Court → Swargate',stops:['Civil Court','Budhwar Peth','Mandai','Swargate'],authority:['112','Metro station control']},
+ train:{icon:'train',name:'Train',service:'Pune–Lonavala local · sample trip',label:'Shivajinagar → Akurdi',stops:['Shivajinagar','Khadki','Dapodi','Kasarwadi','Pimpri','Chinchwad','Akurdi'],authority:['139','112']},
+ shared:{icon:'car',name:'Shared ride',service:'Shared auto · sample trip',label:'Hinjewadi Ph 1 → Wakad',stops:['Hinjewadi Ph 1','Shivaji Chowk','Wakad Bridge','Wakad'],authority:['112']}
+};
+const SAFE_SPOTS=['24-hr pharmacy','Petrol pump (24 hr)','Police chowki','Hospital casualty','Late-night medical store','Hotel reception (24 hr)'];
+function stopInfo(name){
+  let h=0;for(const c of name)h=(h*31+c.charCodeAt(0))>>>0;
+  const lit=h%4!==0, cctv=h%3!==0, crowd=['Busy','Moderate','Sparse'][h%3];
+  return{lit,cctv,crowd,police:((h%9)+2)*100,spot:SAFE_SPOTS[h%SAFE_SPOTS.length],spotDist:((h%5)+1)*60,last:['23:10','23:25','23:40','23:55'][h%4],coach:['Front','Middle','Rear'][h%3]};
+}
+const DRIVERS_BASE=[
+ {id:'d1',name:'Sunita Kale',short:'SK',veh:'Auto · MH12 AB 4417',dist:'1.2 km',reval:'12 Mar 2027',woman:true},
+ {id:'d2',name:'Ramesh Patil',short:'RP',veh:'Cab · MH12 KQ 2093',dist:'2.0 km',reval:'03 Jan 2027'},
+ {id:'d3',name:'Anil Shinde',short:'AS',veh:'Auto · MH14 GH 7781',dist:'3.4 km',reval:'21 Feb 2027'}
+];
+const OTHER_TRIPS=[
+ {who:'Caller #4471',icon:'train',meta:'Local · Khadki → Pimpri',st:'ok'},
+ {who:'Caller #4468',icon:'bus',meta:'Bus · Hadapsar → Pune Stn',st:'ok'},
+ {who:'SMS user #4462',icon:'sms',meta:'Basic phone · Katraj stop',st:'watch'}
+];
+
+/* ---------- state ---------- */
+let S;
+function fresh(){
+  return{
+    clock:22*60+40, mode:'bus', ptype:'smart',
+    screen:'home', trip:null, checkin:null, pin:'', overlay:null,
+    alerts:[], log:[], notifs:[], sms:[{in:true,t:'22:38',text:'SafeSafar: Save this number. Text SAFAR <bus/train> <destination> to start a watched trip. Text SAFE 2 if you want us to call you with a cover story.'}],
+    codeCall:null, net:true, holding:false, sosSent:false,
+    ride:null, driverOnline:true, noDriver:false, otpFails:0, forceWrong:false,
+    child:null, seq:1, tab:'passenger'
+  };
+}
+S=fresh();
+const fmt=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const now=()=>fmt(S.clock);
+function log(who,text){S.log.unshift({t:now(),who,text});if(S.log.length>40)S.log.pop();}
+function notify(to,text){S.notifs.unshift({t:now(),to,text});if(S.notifs.length>4)S.notifs.pop();}
+function sms(text,inbound=true){S.sms.push({in:inbound,t:now(),text});}
+let toastT;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,2600);}
+
+const ALERT_DEF={
+ deviation:{sev:'warning',title:'Route deviation',route:null},
+ halt:{sev:'warning',title:'Unusual long halt',route:null},
+ nightwait:{sev:'warning',title:'Long night-time wait at stop',route:['Dispatch ride','PMPML depot']},
+ noarrival:{sev:'warning',title:'No arrival confirmation',route:null},
+ network:{sev:'info',title:'Signal lost',route:null},
+ uneasy:{sev:'info',title:'Passenger feels uneasy',route:['181']},
+ code:{sev:'critical',title:'Code-phrase call',route:null},
+ sos:{sev:'critical',title:'Silent SOS',route:null},
+ duress:{sev:'critical',title:'Duress PIN used at check-in',route:null},
+ help:{sev:'critical',title:'Passenger asked for help',route:null},
+ timeout:{sev:'critical',title:'No response to check-in',route:null},
+ nodriver:{sev:'warning',title:'No verified driver available',route:['Callback in 3 min','112']},
+ otp:{sev:'critical',title:'Pickup verification failed ×3',route:['112']},
+ child:{sev:'critical',title:'School arrival check missed',route:['Guardian','School office','1098','112']}
+};
+function authFor(){const r=ROUTES[S.trip?S.trip.mode:S.mode];return r.authority;}
+function raise(type,detail){
+  const d=ALERT_DEF[type];
+  const a={id:S.seq++,type,sev:d.sev,title:d.title,detail,route:d.route||authFor(),time:now(),state:'open'};
+  S.alerts.unshift(a);
+  log('System',`${d.title}: ${detail}`);
+  return a;
+}
+const openAlerts=()=>S.alerts.filter(a=>a.state==='open');
+
+/* ---------- journey ---------- */
+function startTrip(){
+  const r=ROUTES[S.mode];
+  S.trip={mode:S.mode,idx:0,status:'ontrack',paused:false,deviated:false,waitMin:0,arrived:false};
+  S.screen='trip';
+  log('Passenger',`Started watched trip: ${r.label} (${r.service}).`);
+  notify('Aai (trusted contact)',`Neha started a trip ${r.label}. Expected arrival ${fmt(S.clock+r.stops.length*4)}.`);
+  if(S.ptype==='sms')sms(`Trip noted: ${r.label}. Expected ${fmt(S.clock+r.stops.length*4)}. Reply OK when you reach. Reply HELP anytime.`);
+}
+function arrive(){
+  const t=S.trip;if(!t)return;
+  t.arrived=true;t.status='arrived';t.idx=ROUTES[t.mode].stops.length-1;
+  log('System','Reached final stop. Waiting for passenger to confirm she is safe or needs a last-mile ride.');
+}
+function tick(){
+  S.clock+=1;
+  const t=S.trip;
+  if(t&&!t.arrived&&!t.paused&&S.net&&!S.checkin){
+    t.prog=(t.prog||0)+1;
+    if(t.prog>=2){t.prog=0;t.idx++;
+      if(t.idx>=ROUTES[t.mode].stops.length-1){arrive();}
+    }
+  }
+  if(t&&t.waiting){t.waitMin++;}
+  render();
+}
+setInterval(tick,1800);
+
+/* check-in countdown */
+function beginCheckin(reason){
+  S.checkin={reason,left:15,stage:'prompt'};S.pin='';
+  if(S.ptype==='sms')sms(`SafeSafar check: ${reason}. Reply OK if you are fine, HELP if not. We will call you in 15 seconds if we don't hear back.`);
+  log('System',`Check-in sent to passenger (${reason}).`);
+}
+setInterval(()=>{
+  const c=S.checkin;if(!c)return;
+  c.left--;
+  if(c.left<=0){
+    if(c.stage==='prompt'){c.stage='call';c.left=10;log('Operator','No reply. Calling passenger.');}
+    else{
+      raise('timeout',`No reply to check-in or call (${c.reason}). Last location: ${curStop()}.`);
+      S.checkin=null;if(S.trip)S.trip.status='alert';S.tab==='passenger'&&toast('No response. The operator would now escalate.');
+    }
+  }
+  render();
+},1000);
+function curStop(){const t=S.trip;if(!t)return 'unknown';return ROUTES[t.mode].stops[Math.min(t.idx,ROUTES[t.mode].stops.length-1)];}
+function nextStop(){const t=S.trip;const st=ROUTES[t.mode].stops;return st[Math.min(t.idx+1,st.length-1)];}
+
+/* ---------- scenarios ---------- */
+const SCEN=[
+ {id:'deviation',cls:'detect',label:'Route deviation',need:'trip'},
+ {id:'halt',cls:'detect',label:'Long halt',need:'trip'},
+ {id:'nightwait',cls:'detect',label:'Long night wait',need:'trip'},
+ {id:'noarrival',cls:'detect',label:'Missed arrival check',need:'trip'},
+ {id:'code',cls:'help',label:'Code-phrase call'},
+ {id:'sos',cls:'help',label:'Silent SOS'},
+ {id:'fake',cls:'help',label:'Fake incoming call'},
+ {id:'sms',cls:'help',label:'Basic phone (SMS)'},
+ {id:'network',cls:'fail',label:'Signal lost',need:'trip'},
+ {id:'nodriver',cls:'fail',label:'No driver available'},
+ {id:'otp',cls:'fail',label:'Wrong OTP ×3'},
+ {id:'child',cls:'child',label:'School arrival missed'},
+ {id:'reset',cls:'reset',label:'Reset demo'}
+];
+function ensureTrip(){if(!S.trip)startTrip();}
+function scenario(id){
+  if(id==='reset'){const tab=S.tab;S=fresh();S.tab=tab;toast('Demo reset');return;}
+  if(id==='deviation'){ensureTrip();const t=S.trip;t.deviated=true;t.paused=true;t.status='alert';
+    raise('deviation',`Vehicle about 600 m off the expected path after ${curStop()}.`);beginCheckin('your vehicle has left the usual route');}
+  if(id==='halt'){ensureTrip();const t=S.trip;t.paused=true;t.status='alert';
+    raise('halt',`Stationary 9 min between ${curStop()} and ${nextStop()}; no scheduled stop here.`);beginCheckin('you have been stopped for a while');}
+  if(id==='nightwait'){ensureTrip();const t=S.trip;t.paused=true;t.waiting=true;t.waitMin=25;t.status='alert';
+    raise('nightwait',`Waiting ${t.waitMin} min at ${curStop()} after 22:30. Next sample bus in 18 min.`);S.screen='trip';S.overlay='wait';
+    if(S.ptype==='sms')sms(`You've waited 25 min at ${curStop()}. Reply 1 for a verified ride, 2 for the nearest safe spot, 3 to talk to us.`);}
+  if(id==='noarrival'){ensureTrip();arrive();S.clock+=12;raise('noarrival',`Expected at ${curStop()} 12 min ago; no "I've arrived" yet.`);beginCheckin("you haven't confirmed you reached");}
+  if(id==='code'){S.overlay=null;S.screen='call';}
+  if(id==='sos'){S.screen='decoy';toast('Passenger: hold the faint circle on the disguised screen for 1.5 s');}
+  if(id==='fake'){S.screen='fakecall';}
+  if(id==='sms'){S.ptype=S.ptype==='sms'?'smart':'sms';S.screen=S.ptype==='sms'?'sms':(S.trip?'trip':'home');}
+  if(id==='network'){ensureTrip();S.net=false;raise('network',`Last location ${curStop()} at ${now()}. SMS check-in sent as a fallback.`);
+    sms('SafeSafar: we lost your location. Reply OK if you are fine.');
+    setTimeout(()=>{S.net=true;log('System','Signal restored. Location updated.');const a=S.alerts.find(x=>x.type==='network'&&x.state==='open');if(a)a.state='resolved';render();},9000);}
+  if(id==='nodriver'){S.noDriver=true;toast('All verified drivers set to busy. Now dispatch a ride to see the fallback.');log('System','Demo: every verified driver nearby marked busy.');}
+  if(id==='otp'){S.forceWrong=true;toast('Next OTP entries on the driver phone will fail. Dispatch a ride first if none is active.');}
+  if(id==='child'){S.child={name:'Riya',age:12,guardian:'Aai (registered guardian)',school:'Sample school, Kothrud',due:'07:45'};
+    raise('child','Riya (12) did not tap "Reached school" by 07:45 on her guardian-linked school-bus commute. Last ping: Paud Phata stop, 07:31.');}
+  render();
+}
+
+/* ---------- ride dispatch ---------- */
+function drivers(){return DRIVERS_BASE.map(d=>({...d,busy:S.noDriver||(S.ride&&S.ride.driver&&S.ride.driver.id===d.id&&S.ride.stage!=='done')}));}
+function dispatch(){
+  if(S.child&&!S.trip){toast('SafeSafar never sends an unaccompanied child alone with a driver.');return;}
+  const pickup=S.trip?curStop():'Kothrud Depot';
+  if(S.noDriver){
+    S.ride={stage:'none',pickup};
+    raise('nodriver',`No verified driver free within 5 km of ${pickup}. Fallback started.`);
+    sms(`No verified driver is free right now. Stay near ${stopInfo(pickup).spot} (${stopInfo(pickup).spotDist} m). We will call you back within 3 min. In danger, call 112.`);
+    notify('Aai (trusted contact)',`Neha is waiting at ${pickup}. SafeSafar is arranging help.`);
+    return;
+  }
+  S.ride={stage:'choose',pickup};log('Operator',`Searching verified drivers near ${pickup}.`);
+}
+function assign(id){
+  const d=DRIVERS_BASE.find(x=>x.id===id);
+  S.ride={...S.ride,stage:'offered',driver:d,otp:String(1000+Math.floor(Math.random()*9000)),drop:'Karve Nagar, Lane 4 (approx.)'};
+  S.otpFails=0;
+  log('Operator',`Ride offered to ${d.name} (${d.veh}).`);
+  if(S.tab!=='driver')toast('Request sent to the driver phone');
+}
+
+/* ---------- actions ---------- */
+function act(a,arg){
+  switch(a){
+   case 'mode':S.mode=arg;break;
+   case 'start':startTrip();break;
+   case 'home':S.screen=S.ptype==='sms'?'sms':(S.trip?'trip':'home');S.overlay=null;break;
+   case 'stopinfo':S.overlay='stop';break;
+   case 'close':S.overlay=null;break;
+   case 'call':S.screen='call';break;
+   case 'decoy':S.screen='decoy';break;
+   case 'fake':S.screen='fakecall';break;
+   case 'fakeaccept':S.screen='fakeon';break;
+   case 'uneasy':
+     if(!S.trip){toast('Start a journey first');break;}
+     raise('uneasy',`Live trip shared with 2 trusted contacts. Operator watching ${ROUTES[S.trip.mode].label}.`);
+     notify('Aai, Priya (trusted contacts)',`Neha feels uneasy on ${ROUTES[S.trip.mode].label}. Live location: tracking link (sample).`);
+     toast('Shared quietly with your trusted contacts');break;
+   case 'arrived':
+     if(S.trip){arrive();S.overlay='arrived';}break;
+   case 'safe':
+     log('Passenger','Confirmed she reached safely. Trip closed.');notify('Aai (trusted contact)','Neha reached safely.');
+     S.trip=null;S.overlay=null;S.screen='home';S.alerts.forEach(x=>{if(x.state==='open'&&!['child'].includes(x.type))x.state='resolved'});toast('Trip closed. Trusted contacts told you reached.');break;
+   case 'needride':S.overlay=null;dispatch();if(S.ride&&S.ride.stage==='choose'){log('Passenger','Asked for a verified last-mile ride.');}break;
+   case 'saydir':S.codeCall={kind:'normal'};log('Passenger','Called SafeSafar: asked for a ride from the stop.');dispatch();S.screen='callon';break;
+   case 'saycode':
+     S.codeCall={kind:'code'};S.screen='callon';
+     const st=S.trip?curStop():'Swargate';
+     raise('code',`Caller's registered phrase matched ("…mummy, bus mein hoon…"). Treat as distress. Location ${st}.`);
+     break;
+   case 'endcall':S.screen=S.ptype==='sms'?'sms':(S.trip?'trip':'home');break;
+   case 'ok':S.checkin&&(S.checkin.stage='pin');break;
+   case 'needhelp':
+     if(S.checkin){raise('help',`Passenger tapped "I need help" (${S.checkin.reason}). Location ${curStop()}.`);S.checkin=null;S.trip&&(S.trip.status='alert');}break;
+   case 'answer':
+     if(S.checkin){S.checkin.stage='pin';S.checkin.left=15;log('Operator','Passenger answered the check-in call.');}break;
+   case 'pin':
+     if(!S.checkin)break;
+     S.pin+=arg;
+     if(S.pin.length===4){
+       const r=S.checkin.reason;
+       if(S.pin==='9999'){raise('duress',`Duress PIN entered at check-in (${r}). Screen showed "All good". Location ${curStop()}.`);toast('Shows "Thanks, stay safe". Silent alert sent.');}
+       else if(S.pin==='1234'){log('Passenger',`Check-in OK with PIN (${r}).`);S.alerts.forEach(x=>{if(x.state==='open'&&['deviation','halt','noarrival'].includes(x.type))x.state='resolved'});toast('Check-in confirmed');}
+       else{toast('Wrong PIN. Demo PINs: 1234 safe, 9999 duress');S.pin='';break;}
+       S.checkin=null;S.pin='';if(S.trip){S.trip.paused=false;S.trip.deviated=false;S.trip.status=S.trip.arrived?'arrived':'ontrack';}
+     }break;
+   case 'pinclr':S.pin='';break;
+   case 'wait-ride':S.overlay=null;dispatch();break;
+   case 'wait-spot':{const i=stopInfo(curStop());S.overlay=null;log('Passenger',`Chose to wait near ${i.spot}.`);toast(`Walk to ${i.spot}, ${i.spotDist} m. Operator is watching.`);break;}
+   case 'wait-talk':S.overlay=null;S.screen='call';break;
+   case 'smskey':smsKey(arg);break;
+   /* operator */
+   case 'opcall':{const al=S.alerts.find(x=>x.id==arg);log('Operator',`Calling passenger about "${al.title}".`);toast('Operator call placed (simulated)');break;}
+   case 'escalate':{const al=S.alerts.find(x=>x.id==arg);al.showRoute=!al.showRoute;break;}
+   case 'refer':{const[id,to]=arg.split('|');const al=S.alerts.find(x=>x.id==id);
+     if(to==='Dispatch ride'){dispatch();break;}
+     al.state='escalated';al.referred=to;
+     log('Operator',`Referred "${al.title}" to ${to} with location and trip details (simulated: proposed integration).`);
+     if(S.trip)S.trip.status='escalated';
+     notify('Aai (trusted contact)',`SafeSafar has alerted ${to} about Neha's trip.`);
+     toast(`Referred to ${to} (simulated)`);break;}
+   case 'resolve':{const al=S.alerts.find(x=>x.id==arg);al.state='resolved';log('Operator',`Resolved "${al.title}".`);
+     if(S.trip&&!openAlerts().length){S.trip.paused=false;S.trip.waiting=false;S.trip.status=S.trip.arrived?'arrived':'ontrack';}break;}
+   case 'dispatch':dispatch();break;
+   case 'assign':assign(arg);break;
+   case 'heard':S.codeCall&&(S.codeCall.ack=true);log('Operator','Playing along as "mummy". Police referral prepared.');break;
+   /* driver */
+   case 'accept':S.ride.stage='accepted';log('Driver',`${S.ride.driver.name} accepted. Heading to ${S.ride.pickup}.`);
+     sms(`SafeSafar ride: ${S.ride.driver.name}, ${S.ride.driver.veh}. Verified partner. Your OTP is ${S.ride.otp}. Check the number plate before sharing it.`);
+     notify('Aai (trusted contact)',`Neha's ride: ${S.ride.driver.name}, ${S.ride.driver.veh}. Tracking link (sample).`);break;
+   case 'decline':log('Driver',`${S.ride.driver.name} declined. Back to driver list.`);S.ride.stage='choose';S.ride.driver=null;break;
+   case 'darrived':S.ride.stage='arrived';log('Driver','At pickup. Waiting for passenger OTP.');break;
+   case 'otp':{
+     const v=(document.getElementById('otp')||{}).value||'';
+     if(S.forceWrong||v!==S.ride.otp){
+       S.otpFails++;log('Driver',`OTP mismatch (${S.otpFails}/3).`);
+       if(S.otpFails>=3){S.ride.stage='locked';raise('otp',`Pickup code failed 3 times for ${S.ride.driver.name} at ${S.ride.pickup}. Trip blocked.`);
+         sms('SafeSafar: do NOT board this vehicle. Pickup verification failed. Stay where it is lit and busy. We are arranging another option.');S.forceWrong=false;}
+       else toast(`Wrong code. ${3-S.otpFails} tries left`);
+     }else{S.ride.stage='ontrip';log('Driver','OTP verified. Monitored ride started.');sms('SafeSafar: pickup verified. Your ride is being watched.');}
+     break;}
+   case 'dend':S.ride.stage='done';log('Driver','Ride completed at drop point.');sms('SafeSafar: you have been dropped. Reply OK once you are inside.');S.overlay='arrived';S.screen=S.ptype==='sms'?'sms':'trip';if(!S.trip)S.trip={mode:'shared',idx:3,arrived:true,status:'arrived'};break;
+   case 'dpanic':raise('help',`Driver ${S.ride.driver.name} pressed panic during ride.`);break;
+   case 'tab':S.tab=arg;break;
+  }
+  render();
+}
+function smsKey(k){
+  sms(k,false);
+  if(k.startsWith('SAFAR')){S.mode='bus';startTrip();S.screen='sms';}
+  else if(k==='OK'){if(S.checkin){log('Passenger','Replied OK by SMS.');S.checkin=null;if(S.trip){S.trip.paused=false;S.trip.status='ontrack';}}sms('Thanks. We will keep watching.');}
+  else if(k==='HELP'){raise('help',`SMS HELP from basic phone. Network location near ${S.trip?curStop():'Katraj'}.`);sms('Help is being arranged. Stay on the line if we call. If in immediate danger, call 112.');S.checkin=null;}
+  else if(k==='SAFE 2'){S.screen='sms';raise('code','Basic-phone user sent SAFE 2: wants a cover-story call. Operator to call as "Aai".');sms('Calling you now. Answer as if it is family.');}
+  else if(k==='1'){dispatch();}
+}
+
+/* ---------- render: passenger ---------- */
+function statusbar(){return `<div class="statusbar"><span>${now()}</span><span class="${S.net?'':'net-off'}">${S.net?'4G ▂▄▆':'No signal'} · 62%</span></div>`;}
+function pHome(){
+  return `${statusbar()}
+  <div class="p-head"><div><h3>Good evening,<br>Neha</h3><p class="sub" style="margin:8px 0 0">Where are you headed tonight?</p></div>
+  <button class="round" aria-label="Notifications">${ic('bell')}<i class="pip"></i></button></div>
+  <div class="modes" role="group" aria-label="Transport mode">${Object.entries(ROUTES).map(([k,r])=>`<button class="mode" data-act="mode" data-arg="${k}" aria-pressed="${S.mode===k}">${ic(r.icon,16)}${r.name}</button>`).join('')}</div>
+  <div class="card stack">
+    <div class="row between"><span class="label">${esc(ROUTES[S.mode].service)}</span><span class="pill lav">Sample</span></div>
+    <div style="font-size:20px;font-weight:800">${esc(ROUTES[S.mode].label)}</div>
+    <div class="sub">${ROUTES[S.mode].stops.length} stops · we watch the route, halts and arrival</div>
+    <button class="btn primary block" data-act="start">${ic('shield',18)}Start journey</button>
+  </div>
+  <div class="grid2">
+    <button class="tile pink" data-act="call"><span class="t-title">Call SafeSafar</span><span class="t-sub">Talk, or use your code phrase</span><span class="arrow">${ic('arrow',16)}</span></button>
+    <button class="tile teal" data-act="decoy"><span class="t-title">Silent SOS</span><span class="t-sub">Opens a disguised screen</span><span class="arrow">${ic('arrow',16)}</span></button>
+    <button class="tile lav" data-act="fake"><span class="t-title">Fake call</span><span class="t-sub">An excuse to step away</span><span class="arrow">${ic('arrow',16)}</span></button>
+    <button class="tile sky" data-act="stopinfo"><span class="t-title">Stop safety</span><span class="t-sub">Lighting, CCTV, safe spots</span><span class="arrow">${ic('arrow',16)}</span></button>
+  </div>
+  <div class="tip"><span class="pill lime" style="background:var(--lime);color:var(--lime-ink);justify-self:start">Night tip</span>
+  <div class="q">On late buses, sit near the driver or conductor and keep the Silent SOS one tap away.</div></div>`;
+}
+function bars(t){
+  const st=ROUTES[t.mode].stops;
+  const hs=st.map((_,i)=>30+((i*37)%40));
+  return `<div class="bars" aria-hidden="true">${st.map((_,i)=>{const cls=i<t.idx?'done':i===t.idx?(t.status==='alert'||t.status==='escalated'?'alert':'now'):'';return `<div class="bar ${cls}" style="height:${hs[i]}%"></div>`}).join('')}</div>
+  <div class="stops">${st.map((s,i)=>`<span class="${i===t.idx?'now':''}">${esc(s)}</span>`).join('')}</div>`;
+}
+function tripPill(t){
+  if(t.status==='escalated')return '<span class="pill crit">Help alerted</span>';
+  if(t.status==='alert')return '<span class="pill warn">Checking on you</span>';
+  if(t.status==='arrived')return '<span class="pill sky">At destination</span>';
+  return '<span class="pill ok">On track</span>';
+}
+function rideCard(){
+  const r=S.ride;if(!r)return '';
+  if(r.stage==='none')return `<div class="card tight stack"><b>No verified driver free right now</b><span class="sub">We will call you back within 3 min. Wait near ${esc(stopInfo(r.pickup).spot)}. In danger, call 112.</span></div>`;
+  if(r.stage==='choose'||r.stage==='offered')return `<div class="card tight row between"><span><b>Finding a verified driver…</b><br><span class="sub">Operator is matching you</span></span><span class="pill lav">Searching</span></div>`;
+  if(r.stage==='accepted'||r.stage==='arrived')return `<div class="card stack"><div class="row between"><span class="label">Your verified ride</span><span class="pill ok">${ic('shield',13)}Verified</span></div>
+    <div class="row"><div class="drv" style="padding:0;background:none"><div class="av">${r.driver.short}</div></div><div><b>${esc(r.driver.name)}</b><div class="sub mono" style="font-size:13px">${esc(r.driver.veh)}</div></div></div>
+    <div class="row between" style="background:var(--surface);border-radius:14px;padding:10px 12px"><span class="sub">${r.stage==='arrived'?'Driver is here. Check the plate, then share:':'Pickup code'}</span><b class="mono" style="font-size:22px;letter-spacing:.2em">${r.otp}</b></div></div>`;
+  if(r.stage==='locked')return `<div class="card tight stack" style="background:var(--crit-bg)"><b style="color:var(--crit)">Do not board this vehicle</b><span class="sub">Pickup verification failed. The operator is arranging another option.</span></div>`;
+  if(r.stage==='ontrip')return `<div class="card tight row between"><span><b>Ride in progress</b><br><span class="sub">${esc(r.driver.name)} · watched by operator</span></span><span class="pill ok">Verified</span></div>`;
+  return '';
+}
+function pTrip(){
+  const t=S.trip,r=ROUTES[t.mode],i=stopInfo(curStop());
+  return `${statusbar()}
+  <div class="p-head"><button class="round" data-act="home" aria-label="Back" style="visibility:hidden">${ic('back')}</button><div style="text-align:center;flex:1"><span class="label">${esc(r.service)}</span><div style="font-weight:800;font-size:17px">${esc(r.label)}</div></div><button class="round" data-act="stopinfo" aria-label="Stop safety">${ic('info')}</button></div>
+  <div class="card">
+    <div class="row between"><span style="font-weight:700">${ic(r.icon,18)} Now: ${esc(curStop())}</span>${tripPill(t)}</div>
+    ${bars(t)}
+    <div class="row between" style="margin-top:10px"><span class="sub">ETA ${fmt(S.clock+(r.stops.length-1-t.idx)*3)}</span><span class="sub">${S.net?'Location shared with control room':'Offline: SMS fallback on'}</span></div>
+  </div>
+  ${rideCard()}
+  <div class="card tight">
+    <div class="row between"><b>${esc(curStop())} stop</b><span class="pill mute">sample data</span></div>
+    <div class="facts" style="margin-top:8px">
+      <div class="fact ${i.lit?'good':'bad'}"><span class="sub">Lighting</span><b>${i.lit?'Well lit':'Poorly lit'}</b></div>
+      <div class="fact"><span class="sub">Nearest safe spot</span><b>${esc(i.spot)} · ${i.spotDist} m</b></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <button class="tile pink" data-act="uneasy" style="min-height:96px"><span class="t-title">I feel uneasy</span><span class="t-sub">Quietly share live trip</span></button>
+    <button class="tile teal" data-act="decoy" style="min-height:96px"><span class="t-title">Silent SOS</span><span class="t-sub">Disguised screen</span></button>
+    <button class="tile lav" data-act="call" style="min-height:96px"><span class="t-title">Call SafeSafar</span><span class="t-sub">Code phrase works</span></button>
+    <button class="tile sky" data-act="fake" style="min-height:96px"><span class="t-title">Fake call</span><span class="t-sub">Step away safely</span></button>
+  </div>
+  <button class="btn soft block" data-act="arrived">${ic('check',18)}I've arrived</button>`;
+}
+function pSms(){
+  return `${statusbar()}
+  <div class="p-head"><div><span class="label">Basic phone · SMS</span><h3 style="font-size:20px">SafeSafar</h3><span class="sub mono">Short code (proposed)</span></div><span class="pill sky">No app needed</span></div>
+  <div class="sms" id="smslist">${S.sms.map(m=>`<div class="bubble ${m.in?'in':'out'}">${esc(m.text)}<small>${m.t}</small></div>`).join('')}</div>
+  <div class="stack"><span class="label">Tap to send</span><div class="keys">
+  ${['SAFAR 158 KOTHRUD','OK','SAFE 2','HELP','1'].map(k=>`<button data-act="smskey" data-arg="${k}">${k}</button>`).join('')}</div>
+  <p class="note" style="margin:0">On a feature phone, a long press of 5 or 9 already places a 112 panic call. SafeSafar adds the watched-journey layer by SMS.</p></div>`;
+}
+function overlayHtml(){
+  if(S.checkin){
+    const c=S.checkin;
+    if(c.stage==='call')return `<div class="callscreen"><div><div class="avatar">${ic('shield',40)}</div><h3>SafeSafar</h3><p>Incoming check-in call · ${c.left}s</p></div><p style="max-width:260px">No reply to the check-in, so the operator is calling. If nobody answers, the operator escalates.</p><div class="call-actions"><button class="decline" aria-label="Ignore">${ic('x',26)}</button><button class="accept" data-act="answer" aria-label="Answer">${ic('phone',26)}</button></div></div>`;
+    if(c.stage==='pin')return `<div class="overlay"><div class="sheet"><b style="font-size:18px">Enter your safety PIN</b><span class="sub">Demo: 1234 = I'm okay · 9999 = duress (looks the same, silently alerts)</span><div class="pindots">${[0,1,2,3].map(i=>`<i class="${i<S.pin.length?'on':''}"></i>`).join('')}</div><div class="pinpad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-act="${k==='⌫'?'pinclr':'pin'}" data-arg="${k}">${k}</button>`).join('')}</div></div></div>`;
+    return `<div class="overlay"><div class="sheet"><div class="row"><div class="ring" style="--p:${c.left/15}"><span>${c.left}</span></div><div><b style="font-size:19px">Are you okay?</b><div class="sub">We noticed ${esc(c.reason)}.</div></div></div>
+      <div class="grid2"><button class="btn ok" data-act="ok">I'm okay</button><button class="btn crit" data-act="needhelp">I need help</button></div>
+      <span class="note">No reply in 15 s → operator calls you. No answer → escalation.</span></div></div>`;
+  }
+  if(S.overlay==='stop'){
+    const name=S.trip?curStop():ROUTES[S.mode].stops[0],i=stopInfo(name),isTrain=(S.trip?S.trip.mode:S.mode)==='train';
+    return `<div class="overlay"><div class="sheet"><div class="row between"><b style="font-size:19px">${esc(name)}</b><button class="round" data-act="close" aria-label="Close" style="width:38px;height:38px;background:var(--surface)">${ic('x',16)}</button></div>
+    <span class="pill mute" style="justify-self:start">Sample data · would come from audits and moderated reports</span>
+    <div class="facts">
+      <div class="fact ${i.lit?'good':'bad'}"><span class="sub">Lighting</span><b>${i.lit?'Well lit':'Poorly lit'}</b></div>
+      <div class="fact ${i.cctv?'good':''}"><span class="sub">CCTV</span><b>${i.cctv?'Visible':'Not known'}</b></div>
+      <div class="fact"><span class="sub">Police chowki</span><b>${i.police} m</b></div>
+      <div class="fact"><span class="sub">Crowd now</span><b>${i.crowd}</b></div>
+      <div class="fact"><span class="sub">Safe spot</span><b>${esc(i.spot)} · ${i.spotDist} m</b></div>
+      <div class="fact"><span class="sub">${isTrain?'Ladies coach':'Last service'}</span><b>${isTrain?i.coach+' of train':i.last}</b></div>
+    </div>
+    <div class="note">Helplines: 112 emergency · 181 women · 139 rail · 1098 child.</div></div></div>`;
+  }
+  if(S.overlay==='wait'){
+    const i=stopInfo(curStop());
+    return `<div class="overlay"><div class="sheet"><b style="font-size:19px">Long wait at ${esc(curStop())}</b><span class="sub">You've waited ${S.trip.waitMin} min after 22:30. The next sample bus is 18 min away. What would help?</span>
+    <button class="btn primary block" data-act="wait-ride">${ic('car',18)}Get a verified ride</button>
+    <button class="btn soft block" data-act="wait-spot">${ic('pin',18)}Wait at ${esc(i.spot)} (${i.spotDist} m)</button>
+    <button class="btn pink block" data-act="wait-talk">${ic('phone',18)}Talk to SafeSafar</button></div></div>`;
+  }
+  if(S.overlay==='arrived'){
+    return `<div class="overlay"><div class="sheet"><b style="font-size:19px">You're at ${esc(S.trip?curStop():'your stop')}</b><span class="sub">Tell us you're safe, or ask for a verified ride for the last stretch home.</span>
+    <button class="btn ok block" data-act="safe">${ic('check',18)}I've reached safely</button>
+    <button class="btn primary block" data-act="needride">${ic('car',18)}I need a last-mile ride</button></div></div>`;
+  }
+  return '';
+}
+function fullScreens(){
+  if(S.screen==='call')return `<div class="callscreen"><div><div class="avatar">${ic('shield',40)}</div><h3>SafeSafar</h3><p>Calling · helpline (proposed)</p></div>
+    <div class="say"><b>What will you say? (demo)</b>
+    <button data-act="saydir">"I'm at the stop and need a safe ride home."</button>
+    <button data-act="saycode">"Haan mummy, bus mein hoon, thodi late ho jaaungi." <br><small style="opacity:.7">Your registered code phrase. Sounds like a family call.</small></button></div>
+    <div class="call-actions"><button class="decline" data-act="endcall" aria-label="End call">${ic('x',26)}</button></div></div>`;
+  if(S.screen==='callon'){
+    const code=S.codeCall&&S.codeCall.kind==='code';
+    return `<div class="callscreen"><div><div class="avatar">${code?'Aai':ic('shield',40)}</div><h3>${code?'Mummy':'SafeSafar'}</h3><p>${code?'On call · 00:21':'Operator · 00:34'}</p></div>
+    <div class="transcript">${code?`<div class="me">Haan mummy, bus mein hoon, thodi late ho jaaungi.</div><div>Achha beta, kaunsa stop aaya? Main line pe hoon, phone mat rakhna.</div><div class="me">${esc(S.trip?curStop():'Swargate')} ke paas.</div><div>Thik hai. Bas paanch minute.</div>`:`<div class="me">I'm at the stop and need a safe ride home.</div><div>I can see your location. I'm finding a verified driver for you now.</div>`}</div>
+    <div class="call-actions"><button class="decline" data-act="endcall" aria-label="End call">${ic('x',26)}</button></div></div>`;
+  }
+  if(S.screen==='fakecall')return `<div class="callscreen"><div><div class="avatar">A</div><h3>Aai</h3><p>Incoming call (fake)</p></div><p style="max-width:250px">A believable reason to move, step off, or walk to a busier spot.</p><div class="call-actions"><button class="decline" data-act="endcall" aria-label="Decline">${ic('x',26)}</button><button class="accept" data-act="fakeaccept" aria-label="Accept">${ic('phone',26)}</button></div></div>`;
+  if(S.screen==='fakeon')return `<div class="callscreen"><div><div class="avatar">A</div><h3>Aai</h3><p>00:08</p></div><div class="transcript"><div>Kahan pahunchi? Papa stop pe aa rahe hain, gaadi leke.</div><div>Unko dikh jaayegi tu, wahin ruk.</div></div><div class="call-actions"><button class="decline" data-act="endcall" aria-label="End call">${ic('x',26)}</button></div></div>`;
+  if(S.screen==='decoy')return `<div class="decoy"><h3>Grocery list</h3><ul><li>Milk, 1 L</li><li>Poha</li><li>Coriander</li><li>Lemons ×6</li><li>Recharge ₹299</li></ul>
+    <p style="font-size:12px;color:#9a926c;margin:0">${S.sosSent?'· saved':''}</p>
+    <div class="holdring" id="hold" role="button" aria-label="Hold for silent SOS">hold</div>
+    <button style="font-size:12px;color:#9a926c;align-self:center" data-act="home">close</button></div>`;
+  return '';
+}
+function renderPassenger(){
+  if(S.holding)return null;
+  let body=S.ptype==='sms'&&['home','trip','sms'].includes(S.screen)?pSms():(S.trip&&S.screen!=='home'?pTrip():(S.trip&&S.screen==='home'?pTrip():pHome()));
+  if(S.screen==='home'&&S.trip)body=pTrip();
+  const full=fullScreens();
+  const notif=S.notifs[0]?`<div class="notif"><span class="label">Trusted contact sees · ${S.notifs[0].t}</span><span><b>${esc(S.notifs[0].to)}:</b> ${esc(S.notifs[0].text)}</span></div>`:'';
+  return body+(full?'':overlayHtml())+full+(full?'':notif);
+}
+
+/* ---------- render: operator ---------- */
+function mapSvg(){
+  const t=S.trip;if(!t)return `<div class="empty">No watched journey selected. Start one from the passenger phone.</div>`;
+  const st=ROUTES[t.mode].stops,n=st.length,W=520,x=i=>30+i*((W-60)/(n-1));
+  const cy=60, cur=Math.min(t.idx,n-1);
+  const vx=x(cur)+(t.deviated?(W-60)/(n-1)/2:0), vy=t.deviated?100:cy;
+  return `<svg viewBox="0 0 ${W} 130" role="img" aria-label="Expected route with vehicle position">
+    <path d="M${x(0)} ${cy} L${x(n-1)} ${cy}" stroke="#d1e8f1" stroke-width="10" stroke-linecap="round" fill="none"/>
+    <path d="M${x(0)} ${cy} L${x(cur)} ${cy}" stroke="#5548ad" stroke-width="10" stroke-linecap="round" fill="none" opacity=".7"/>
+    ${t.deviated?`<path d="M${x(cur)} ${cy} Q${x(cur)+20} ${cy+40} ${vx} ${vy}" stroke="#c8384f" stroke-width="3" stroke-dasharray="5 5" fill="none"/>`:''}
+    ${st.map((s,i)=>`<circle cx="${x(i)}" cy="${cy}" r="6" fill="#ffffff" stroke="#235d74" stroke-width="2"/><text x="${x(i)}" y="${i%2?cy+28:cy-16}" text-anchor="middle" font-size="11" fill="#5b6f77" font-family="Urbanist,sans-serif">${esc(s.length>14?s.slice(0,13)+'…':s)}</text>`).join('')}
+    <circle cx="${vx}" cy="${vy}" r="11" fill="${t.status==='alert'||t.status==='escalated'?'#c8384f':'#9a3f73'}"/><circle cx="${vx}" cy="${vy}" r="4" fill="#ffffff"/>
+    ${t.deviated?`<text x="${vx+16}" y="${vy+4}" font-size="11" fill="#c8384f" font-weight="700" font-family="Urbanist,sans-serif">≈600 m off route</text>`:''}
+  </svg>`;
+}
+function scriptFor(){
+  const st=S.trip?curStop():'Swargate';
+  return `Play along as family. Ask closed questions she can answer with yes/no: "Bus abhi bhi chal rahi hai?", "Koi pareshaan kar raha hai?" Keep her on the line. Refer to 112 with location <b>${esc(st)}</b>; for a train leg, also 139.`;
+}
+function renderOperator(){
+  const open=openAlerts(),crit=open.filter(a=>a.sev==='critical').length;
+  const dv=drivers();
+  const mainTrip=S.trip?`<div class="trip main"><div class="ic">${ic(ROUTES[S.trip.mode].icon,18)}</div><div style="min-width:0"><div class="who">Neha · ${S.ptype==='sms'?'SMS':'App'}</div><div class="meta">${esc(ROUTES[S.trip.mode].label)} · now ${esc(curStop())}</div></div>${tripPill(S.trip)}</div>`:'';
+  const childTrip=S.child?`<div class="trip"><div class="ic" style="background:var(--lime)">${ic('child',18)}</div><div style="min-width:0"><div class="who">Riya, 12 · guardian-linked</div><div class="meta">School bus · Paud Phata → ${esc(S.child.school)}</div></div><span class="pill crit">Missed check</span></div>`:'';
+  const code=S.codeCall&&S.codeCall.kind==='code'&&open.some(a=>a.type==='code')?`<div class="codebanner"><div class="row between"><b style="font-size:16px">${ic('phone',18)} Code phrase on live call</b><span class="pill crit">Distress</span></div><div class="script">${scriptFor()}</div><div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn sm pink" data-act="heard">${S.codeCall.ack?'Playing along ✓':'Acknowledge & play along'}</button></div></div>`:'';
+  const alerts=S.alerts.length?S.alerts.slice(0,7).map(a=>`<div class="alert ${a.sev} ${a.state==='resolved'?'resolved':''}">
+     <div class="a-top"><div><div class="a-title">${esc(a.title)}</div><div class="a-detail">${esc(a.detail)}</div></div><span class="pill ${a.state==='resolved'?'ok':a.state==='escalated'?'lav':a.sev==='critical'?'crit':a.sev==='info'?'sky':'warn'}">${a.state==='resolved'?'Resolved':a.state==='escalated'?'→ '+esc(a.referred):a.time}</span></div>
+     ${a.state==='open'?`<div class="a-actions"><button data-act="opcall" data-arg="${a.id}">Call passenger</button><button class="${a.sev==='critical'?'red':'go'}" data-act="escalate" data-arg="${a.id}">Route to…</button>${['nightwait','nodriver','otp','noarrival'].includes(a.type)?`<button data-act="dispatch">Dispatch ride</button>`:''}<button data-act="resolve" data-arg="${a.id}">Resolve</button></div>
+     ${a.showRoute?`<div class="route-to">${a.route.map(r=>`<button data-act="refer" data-arg="${a.id}|${r}">${esc(r)}</button>`).join('')}</div>`:''}
+     ${a.type==='child'?`<div class="note"><b>Child rule:</b> guardian is called first. SafeSafar never sends a child alone with a driver; only the guardian or a pre-authorised adult can collect her.</div>`:''}`:''}
+   </div>`).join(''):`<div class="empty">No alerts. Trigger a scenario to see how the room responds.</div>`;
+  let ride='';
+  const r=S.ride;
+  if(!r)ride=`<div class="empty">No last-mile request. Dispatch starts when a passenger asks, or from an alert.</div><button class="btn sm soft" data-act="dispatch">Dispatch ride to passenger</button>`;
+  else if(r.stage==='none')ride=`<div class="alert"><div class="a-title">No verified driver within 5 km</div><div class="a-detail">Fallback: callback in 3 min, passenger guided to ${esc(stopInfo(r.pickup).spot)}, trusted contact told, 112 if any threat.</div></div>`;
+  else if(r.stage==='choose')ride=`<div class="drivers">${dv.map(d=>`<div class="drv ${d.busy?'busy':''}"><div class="av">${d.short}</div><div style="min-width:0"><b>${esc(d.name)}</b>${d.woman?' <span class="pill lav" style="padding:1px 7px">Woman driver</span>':''}<div class="meta">${esc(d.veh)} · ${d.dist} · revalidate ${d.reval}</div></div>${d.busy?'<span class="pill mute">Busy</span>':`<button class="btn sm primary" data-act="assign" data-arg="${d.id}">Offer</button>`}</div>`).join('')}</div><div class="note">Only partners with police verification, licence check and safety training appear here. Re-verified every 6 months (proposed).</div>`;
+  else{const lab={offered:'Waiting for driver to accept',accepted:'Driver heading to pickup',arrived:'At pickup: awaiting OTP',ontrip:'Monitored ride in progress',locked:'Blocked: OTP failed ×3',done:'Completed'}[r.stage];
+    ride=`<div class="drv" style="grid-template-columns:auto minmax(0,1fr)"><div class="av">${r.driver.short}</div><div style="min-width:0"><b>${esc(r.driver.name)}</b><div class="meta">${esc(r.driver.veh)} · pickup ${esc(r.pickup)}</div></div></div><span class="pill ${r.stage==='locked'?'crit':r.stage==='done'?'ok':'lav'}" style="justify-self:start">${lab}</span>${r.stage==='locked'?'<button class="btn sm soft" data-act="dispatch">Dispatch another driver</button>':''}`;}
+  return `<div class="c-head"><div><h3>Night shift · Pune</h3><span class="sub">${now()} · operator: Desk 3</span></div><span class="pill sky">Simulated control room</span></div>
+  <div class="kpis">
+    <div class="kpi"><b>${(S.trip?1:0)+3}</b><span>Watched journeys</span></div>
+    <div class="kpi ${crit?'crit':''}"><b>${open.length}</b><span>Open alerts${crit?` · ${crit} critical`:''}</span></div>
+    <div class="kpi"><b>${S.noDriver?0:dv.filter(d=>!d.busy).length}</b><span>Verified drivers free</span></div>
+    <div class="kpi"><b>${S.alerts.filter(a=>a.state==='escalated').length}</b><span>Referrals sent</span></div>
+  </div>
+  ${code}
+  <div class="c-grid">
+    <div class="panel"><h4>Live journeys <span class="pill mute">${(S.trip?1:0)+(S.child?1:0)+3}</span></h4><div class="trips">${mainTrip}${childTrip}${OTHER_TRIPS.map(o=>`<div class="trip"><div class="ic">${ic(o.icon,18)}</div><div style="min-width:0"><div class="who">${o.who}</div><div class="meta">${o.meta}</div></div><span class="pill ${o.st==='ok'?'ok':'sky'}">${o.st==='ok'?'On track':'Watching'}</span></div>`).join('')}</div></div>
+    <div class="panel"><h4>Alert queue ${open.length?`<span class="pill crit">${open.length} open</span>`:''}</h4><div class="alerts">${alerts}</div></div>
+  </div>
+  <div class="panel"><h4>Expected route vs. actual ${S.trip?`<span class="pill mute">${esc(ROUTES[S.trip.mode].label)}</span>`:''}</h4><div class="map">${mapSvg()}</div></div>
+  <div class="c-grid">
+    <div class="panel"><h4>Last-mile dispatch</h4>${ride}</div>
+    <div class="panel"><h4>Event log <span class="pill mute">audit trail</span></h4><div class="log">${S.log.length?S.log.map(l=>`<div><span class="t">${l.t}</span><span class="w">${esc(l.who)}</span><span>${esc(l.text)}</span></div>`).join(''):'<span class="empty">Events appear here, timestamped.</span>'}</div></div>
+  </div>
+  <p class="note">Referrals to 112, 181, 139, 1098 and transport operators are shown as a proposed integration. Today none of these services accept SafeSafar referrals; that would need official approval.</p>`;
+}
+
+/* ---------- render: driver ---------- */
+function renderDriver(){
+  const r=S.ride,me=r&&r.driver?r.driver:DRIVERS_BASE[0];
+  const head=`${statusbar()}<div class="p-head"><div><span class="label">SafeSafar partner</span><h3 style="font-size:22px">${esc(me.name)}</h3><span class="sub mono" style="font-size:13px">${esc(me.veh)}</span></div><div class="round" style="background:var(--pink);color:var(--pink-ink);font-weight:800">${me.short}</div></div>`;
+  const verify=`<div class="card tight"><div class="row between"><b>Verification</b><span class="pill ok">${ic('shield',13)}Active</span></div><div class="verify" style="margin-top:8px"><div><span>Police verification</span><b style="color:var(--ok)">✓</b></div><div><span>Licence &amp; vehicle papers</span><b style="color:var(--ok)">✓</b></div><div><span>Safety &amp; conduct training</span><b style="color:var(--ok)">✓</b></div><div><span>Next revalidation</span><b class="mono">${me.reval}</b></div></div></div>`;
+  let body;
+  if(S.noDriver&&(!r||r.stage==='none'))body=`<div class="big-status" style="background:var(--surface)"><span class="pill mute" style="justify-self:start">Busy</span><h4>On another ride</h4><span class="sub">In this demo every nearby driver is busy, so the operator falls back to callback, safe spot and 112.</span></div>`;
+  else if(!r||r.stage==='choose'||r.stage==='none')body=`<div class="big-status" style="background:var(--lime)"><span class="pill" style="background:#fff;color:var(--lime-ink);justify-self:start">● Online</span><h4>Waiting for SafeSafar requests</h4><span class="sub" style="color:var(--lime-ink)">Requests come only from the control room, never from strangers.</span></div>${verify}`;
+  else if(r.stage==='offered')body=`<div class="card stack"><div class="row between"><b style="font-size:18px">New safe-ride request</b><span class="pill crit">30 s</span></div>
+    <div class="facts"><div class="fact"><span class="sub">Pickup</span><b>${esc(r.pickup)} stop</b></div><div class="fact"><span class="sub">Drop</span><b>${esc(r.drop)}</b></div><div class="fact"><span class="sub">Distance</span><b>${me.dist} away</b></div><div class="fact"><span class="sub">Fare</span><b>Meter (sample)</b></div></div>
+    <span class="note">Passenger's name and number stay hidden. You get her first name only after pickup is verified.</span>
+    <div class="grid2"><button class="btn soft" data-act="decline">Decline</button><button class="btn primary" data-act="accept">Accept</button></div></div>`;
+  else if(r.stage==='accepted')body=`<div class="big-status" style="background:var(--sky)"><span class="label">Heading to pickup</span><h4>${esc(r.pickup)} stop</h4><span class="sub">Route shared with the control room.</span></div><button class="btn primary block" data-act="darrived">I've arrived at pickup</button>`;
+  else if(r.stage==='arrived')body=`<div class="card stack"><b style="font-size:18px">Ask the passenger for her pickup code</b><span class="sub">She will check your number plate first. Do not start the trip without the right code.</span>
+    <div class="otp-in"><input id="otp" inputmode="numeric" maxlength="4" placeholder="····" aria-label="Pickup code" autocomplete="off"><button class="btn primary" data-act="otp">Verify</button></div>
+    <span class="note">Tries left: ${3-S.otpFails}. Hint for the demo: the code is on the passenger phone${S.forceWrong?' (wrong-OTP scenario is on, so entries will fail)':''}.</span></div>`;
+  else if(r.stage==='locked')body=`<div class="big-status" style="background:var(--crit-bg)"><span class="pill crit" style="justify-self:start">${ic('lock',13)}Blocked</span><h4>Trip cancelled</h4><span class="sub">The code failed 3 times. The control room has been told and will contact you. Do not pick up this passenger.</span></div>`;
+  else if(r.stage==='ontrip')body=`<div class="big-status" style="background:var(--lav)"><span class="pill lav" style="background:#fff;justify-self:start">Verified · monitored</span><h4>Riding with Neha</h4><span class="sub">Drop: ${esc(r.drop)}. Stay on the shared route; any deviation alerts the control room.</span></div>
+    <div class="grid2"><button class="btn crit" data-act="dpanic">Driver panic</button><button class="btn primary" data-act="dend">End ride</button></div>`;
+  else body=`<div class="big-status" style="background:var(--ok-bg)"><span class="pill ok" style="justify-self:start">Completed</span><h4>Ride complete</h4><span class="sub">Thank you. The passenger confirms arrival on her phone.</span></div>${verify}`;
+  return head+body+`<p class="note" style="margin-top:auto">Partner app for drivers who passed SafeSafar's verification. In a real pilot, verification would run through authorised agencies.</p>`;
+}
+
+/* ---------- render ---------- */
+const cache={};
+function put(id,html){if(html==null)return;if(cache[id]===html)return;cache[id]=html;const el=document.getElementById(id);el.innerHTML=html;
+  if(id==='passenger'){const l=el.querySelector('#smslist');if(l)l.scrollTop=l.scrollHeight;}}
+function render(){
+  put('rail',SCEN.map(s=>`<button class="chip ${s.cls}" data-scen="${s.id}">${esc(s.id==='sms'&&S.ptype==='sms'?'Back to smartphone':s.label)}</button>`).join(''));
+  put('passenger',renderPassenger());
+  put('operator',renderOperator());
+  put('driver',renderDriver());
+  document.getElementById('ptype-label').textContent=S.ptype==='sms'?'Basic phone (SMS)':'Smartphone app';
+  document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.tab===S.tab);
+    const need=(b.dataset.tab==='operator'&&openAlerts().length)||(b.dataset.tab==='driver'&&S.ride&&S.ride.stage==='offered');
+    b.innerHTML=b.textContent.replace(/\s*$/,'')+(need&&S.tab!==b.dataset.tab?'<i class="badge"></i>':'');});
+  document.querySelectorAll('.views>section').forEach(s=>s.classList.toggle('active',s.dataset.view===S.tab));
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-scen]');if(s){scenario(s.dataset.scen);return;}
+  const t=e.target.closest('[data-tab]');if(t){act('tab',t.dataset.tab);return;}
+  const b=e.target.closest('[data-act]');if(b){act(b.dataset.act,b.dataset.arg);}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='otp')act('otp');});
+let holdT;
+document.addEventListener('pointerdown',e=>{
+  const h=e.target.closest('#hold');if(!h)return;
+  e.preventDefault();S.holding=true;h.classList.add('holding');
+  holdT=setTimeout(()=>{
+    S.holding=false;S.sosSent=true;
+    raise('sos',`Silent SOS from disguised screen. Live location ${S.trip?curStop():'Swargate'}; audio not recorded. Passenger's screen unchanged.`);
+    notify('Aai, Priya (trusted contacts)',`SOS from Neha near ${S.trip?curStop():'Swargate'}. Control room is responding.`);
+    if(S.trip)S.trip.status='alert';
+    toast('Silent SOS sent. Nothing changed on her screen.');render();
+  },1500);
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>document.addEventListener(ev,e=>{
+  if(!S.holding)return;if(ev==='pointerleave'&&e.target!==document)return;
+  clearTimeout(holdT);S.holding=false;const h=document.getElementById('hold');h&&h.classList.remove('holding');
+},true));
+render();
+})();
+</script>
+
+</body></html>
